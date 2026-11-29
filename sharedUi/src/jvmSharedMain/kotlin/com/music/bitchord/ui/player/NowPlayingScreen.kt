@@ -179,6 +179,7 @@ import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import com.music.bitchord.ui.components.optimizedHazeEffect
+import com.music.bitchord.ui.performance.GlassQuality
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -3077,7 +3078,7 @@ fun NowPlayingScreen(
                                             // Canvas stays sharp above the deck; the
                                             // lower glass needs stronger separation
                                             // from a moving video than static artwork.
-                                            blurRadius = 48.dp,
+                                            blurRadius = 48.dp * GlassQuality.blurMultiplier(),
                                             noiseFactor = 0f,
                                             fallbackTint = HazeTint(Color.Transparent),
                                         ),
@@ -3087,7 +3088,9 @@ fun NowPlayingScreen(
                                         // detail than a 48dp blur can preserve. At 18%
                                         // this processes roughly 30% of the pixels used
                                         // by optimizedHazeEffect's normal 33% path.
-                                        inputScale = HazeInputScale.Fixed(0.18f)
+                                        inputScale = HazeInputScale.Fixed(
+                                            (0.18f * GlassQuality.blurMultiplier()).coerceAtLeast(0.08f),
+                                        )
                                         canDrawArea = { true }
                                         mask = Brush.verticalGradient(
                                             0.00f to Color.Transparent,

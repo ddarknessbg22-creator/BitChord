@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.performance.GlassQuality
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeProgressive
@@ -98,9 +99,9 @@ fun TopFadeBlur(
             .hazeEffect(state = hazeState) {
                 backgroundColor = pageColor
                 tints = emptyList()
-                blurRadius = BLUR_MAX
+                blurRadius = BLUR_MAX * GlassQuality.blurMultiplier()
                 noiseFactor = 0f
-                inputScale = HazeInputScale.Fixed(0.33f)
+                inputScale = HazeInputScale.Fixed(GlassQuality.hazeScale())
                 progressive = HazeProgressive.verticalGradient(
                     easing = EaseInOut,
                     startIntensity = 1f,

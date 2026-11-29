@@ -551,6 +551,13 @@ object AppSettings {
     val glassPerformance = MutableStateFlow(false)
 
     /**
+     * Adapts the glass blur/refraction resolution to the measured frame time so
+     * the surfaces can hold the display's refresh rate. On by default: the tier
+     * governor raises quality again whenever the frame budget allows it.
+     */
+    val adaptiveGlassQuality = MutableStateFlow(true)
+
+    /**
      * Blurs what scrolls under the status bar and the top controls, easing out
      * just below them, instead of fading it to the page colour. A Liquid Glass
      * option, honoured only while [liquidGlass] is on. Off by default: it costs
@@ -1135,6 +1142,7 @@ object AppSettings {
         disableBlendEffects.value = prefs.getBoolean(KEY_DISABLE_BLEND_EFFECTS, false)
         liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, false)
         glassPerformance.value = prefs.getBoolean(KEY_GLASS_PERFORMANCE, false)
+        adaptiveGlassQuality.value = prefs.getBoolean(KEY_ADAPTIVE_GLASS_QUALITY, true)
         progressiveBlur.value = prefs.getBoolean(KEY_PROGRESSIVE_BLUR, false)
         lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
         lyricsOffsetMs.value = prefs.getInt(KEY_LYRICS_OFFSET_MS, 0)
@@ -1666,6 +1674,11 @@ object AppSettings {
     fun setGlassPerformance(value: Boolean) {
         glassPerformance.value = value
         prefs.edit().putBoolean(KEY_GLASS_PERFORMANCE, value).apply()
+    }
+
+    fun setAdaptiveGlassQuality(value: Boolean) {
+        adaptiveGlassQuality.value = value
+        prefs.edit().putBoolean(KEY_ADAPTIVE_GLASS_QUALITY, value).apply()
     }
 
     fun setProgressiveBlur(value: Boolean) {
@@ -2473,6 +2486,7 @@ object AppSettings {
     private const val KEY_DISABLE_BLEND_EFFECTS = "disable_blend_effects"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
     private const val KEY_GLASS_PERFORMANCE = "glass_performance"
+    private const val KEY_ADAPTIVE_GLASS_QUALITY = "adaptive_glass_quality"
     private const val KEY_PROGRESSIVE_BLUR = "progressive_blur"
     private const val KEY_LYRICS_BLUR = "lyrics_blur"
     private const val KEY_LYRICS_OFFSET_MS = "lyrics_offset_ms"

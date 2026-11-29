@@ -3,6 +3,7 @@ package com.music.bitchord.ui.components
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.music.bitchord.ui.performance.GlassQuality
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeEffectScope
 import dev.chrisbanes.haze.HazeInputScale
@@ -30,7 +31,8 @@ fun Modifier.optimizedHazeEffect(
     style: HazeStyle = HazeStyle.Unspecified,
     block: (HazeEffectScope.() -> Unit)? = null,
 ): Modifier = hazeEffect(state, style) {
-    inputScale = HazeInputScale.Fixed(0.33f)
+    // Down to a sixth of the source pixels at the governor's lowest tier.
+    inputScale = HazeInputScale.Fixed(GlassQuality.hazeScale())
     block?.invoke(this)
 }
 

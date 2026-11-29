@@ -30,6 +30,9 @@
 > [!IMPORTANT]
 > BitChord is not affiliated with, endorsed by, or connected to YouTube or Google in any way. Use it at your own discretion.
 
+> [!NOTE]
+> **This fork adds an adaptive liquid-glass frame-budget governor.** The glass surfaces measure the display's real frame cadence and step between four quality tiers, shedding the lens dispersion pass, shadow, colour-matrix pass and backdrop resolution only when frames are actually being missed. The tier climbs back when the budget recovers. It also removes the pill animation's per-frame allocations and scales the top-edge and player-deck blurs with the same budget. Settings → Liquid Glass → **Adaptive 120 FPS Glass** turns it off if you want fixed quality.
+
 ---
 
 <div align="center">

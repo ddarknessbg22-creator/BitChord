@@ -255,6 +255,7 @@ fun SettingsScreen(
     val disableBlendEffects by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
     val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
     val glassPerformance by AppSettings.glassPerformance.collectAsStateWithLifecycle()
+    val adaptiveGlassQuality by AppSettings.adaptiveGlassQuality.collectAsStateWithLifecycle()
     val progressiveBlur by AppSettings.progressiveBlur.collectAsStateWithLifecycle()
     val liquidGlassSupported = isGlassSupported()
     val lyricsBlur by AppSettings.lyricsBlur.collectAsStateWithLifecycle()
@@ -1215,6 +1216,14 @@ fun SettingsScreen(
                         title = glassPerformanceTitle,
                         checked = glassPerformance,
                         onCheckedChange = AppSettings::setGlassPerformance,
+                    )
+                }
+                val adaptiveGlassTitle = stringResource(R.string.adaptive_glass_quality)
+                row(adaptiveGlassTitle, "glass", "120", "fps", "adaptive", divided = false) {
+                    SettingsSubRow(
+                        title = adaptiveGlassTitle,
+                        checked = adaptiveGlassQuality,
+                        onCheckedChange = AppSettings::setAdaptiveGlassQuality,
                     )
                 }
                 val progressiveBlurTitle = stringResource(R.string.progressive_blur)

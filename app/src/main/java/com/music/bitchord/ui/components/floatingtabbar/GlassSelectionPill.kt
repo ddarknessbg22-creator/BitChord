@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.performance.GlassQuality
 import com.music.bitchord.ui.components.LocalAppBackdrop
 import com.music.bitchord.ui.components.backdrop.Backdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop
@@ -418,58 +419,77 @@ internal class GlassPillMotion(
  * single noisy frame cannot flick it. Tuned in dp/s².
  */
 private class PillSquashModel {
-    private val history = ArrayList<Pair<Double, Double>>()
+    // The old version allocated a Pair per sample and two ArrayLists plus a Pair
+    // per frame: about nine thousand short-lived objects a second at 120 Hz,
+    // right in the middle of the pill's motion. A fixed ring buffer does the
+    // same second derivative with no allocation at all.
+    private val sampleX = DoubleArray(MAX_SAMPLES)
+    private val sampleT = DoubleArray(MAX_SAMPLES)
+    private var head = 0
+    private var count = 0
     var isTracking = false
         private set
     private var value = 0.0
 
     fun start() {
-        history.clear()
+        head = 0
+        count = 0
         value = 0.0
         isTracking = true
     }
 
     fun stop() {
         isTracking = false
-        history.clear()
+        head = 0
+        count = 0
         value = 0.0
     }
 
     fun track(x: Double, now: Double, dt: Double): Double {
         if (!isTracking) return value
-        history.add(x to now)
-        val cutoff = now - SAMPLE_WINDOW
-        history.removeAll { it.second < cutoff }
-        val raw = (averageAcceleration() * SENSITIVITY).coerceIn(-MAX_DEFORMATION, MAX_DEFORMATION)
+        sampleX[head] = x
+        sampleT[head] = now
+        head = (head + 1) % MAX_SAMPLES
+        if (count < MAX_SAMPLES) count++
+        val raw = (averageAcceleration(now - SAMPLE_WINDOW) * SENSITIVITY)
+            .coerceIn(-MAX_DEFORMATION, MAX_DEFORMATION)
         val ease = (dt / RESPONSE_TIME).coerceIn(0.0, 1.0)
         value += (raw - value) * ease
         return value
     }
 
-    private fun averageAcceleration(): Double {
-        if (history.size < 3) return 0.0
-        val velocities = ArrayList<Pair<Double, Double>>(history.size)
-        for (i in 1 until history.size) {
-            val dt = history[i].second - history[i - 1].second
-            if (dt <= 0) continue
-            velocities.add(
-                (history[i].first - history[i - 1].first) / dt to
-                    (history[i].second + history[i - 1].second) / 2,
-            )
+    /** Second derivative across the in-window ring entries, with no temporaries. */
+    private fun averageAcceleration(cutoff: Double): Double {
+        if (count < 3) return 0.0
+        var first = (head - count + MAX_SAMPLES) % MAX_SAMPLES
+        var valid = count
+        while (valid > 0 && sampleT[first] < cutoff) {
+            first = (first + 1) % MAX_SAMPLES
+            valid--
         }
-        if (velocities.size < 2) return 0.0
+        if (valid < 3) return 0.0
         var total = 0.0
-        var count = 0
-        for (i in 1 until velocities.size) {
-            val dt = velocities[i].second - velocities[i - 1].second
-            if (dt <= 0) continue
-            total += (velocities[i].first - velocities[i - 1].first) / dt
-            count++
+        var used = 0
+        for (j in 2 until valid) {
+            val i2 = (first + j) % MAX_SAMPLES
+            val i1 = (first + j - 1) % MAX_SAMPLES
+            val i0 = (first + j - 2) % MAX_SAMPLES
+            val dtPrev = sampleT[i1] - sampleT[i0]
+            val dtNow = sampleT[i2] - sampleT[i1]
+            if (dtPrev <= 0.0 || dtNow <= 0.0) continue
+            val midpointDt = (sampleT[i2] - sampleT[i0]) * 0.5
+            if (midpointDt <= 0.0) continue
+            val vPrev = (sampleX[i1] - sampleX[i0]) / dtPrev
+            val vNow = (sampleX[i2] - sampleX[i1]) / dtNow
+            total += (vNow - vPrev) / midpointDt
+            used++
         }
-        return if (count == 0) 0.0 else total / count
+        return if (used == 0) 0.0 else total / used
     }
 
     private companion object {
+        /** 0.3 s at 240 Hz, with headroom for a stalled frame. */
+        const val MAX_SAMPLES = 128
         const val SAMPLE_WINDOW = 0.3
         const val SENSITIVITY = 0.00007
 
@@ -532,6 +552,7 @@ internal fun GlassSelectionPill(
     val page = LocalAppBackdrop.current
     val shape = remember { RoundedCornerShape(percent = 50) }
     val glassPerformance by AppSettings.glassPerformance.collectAsStateWithLifecycle()
+    val budget = GlassQuality.budget(frosted = false)
     val backdrop = remember(page, barGlass, tabRow, fillColor, glassPerformance) {
         SelectionPillBackdrop(page, barGlass, tabRow) {
             if (glassPerformance) fillColor
@@ -543,20 +564,23 @@ internal fun GlassSelectionPill(
             backdrop = backdrop,
             shape = { shape },
             effects = {
-                if (!glassPerformance && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                if (!glassPerformance && budget.lens &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ) {
                     lens(
                         refractionHeight = LENS_HEIGHT.toPx() * motion.glassPresence,
                         refractionAmount = LENS_AMOUNT.toPx() * motion.material,
-                        chromaticAberration = true,
+                        depthEffect = budget.depthEffect,
+                        chromaticAberration = budget.chromaticAberration,
                     )
                 }
             },
             highlight = {
-                val alpha = motion.material * rimOf(motion.glassPresence)
+                val alpha = if (budget.highlight) motion.material * rimOf(motion.glassPresence) else 0f
                 if (alpha > 0f) Highlight.Default.copy(alpha = alpha) else null
             },
             shadow = {
-                val alpha = motion.material * rimOf(motion.glassPresence)
+                val alpha = if (budget.shadow) motion.material * rimOf(motion.glassPresence) else 0f
                 if (alpha > 0f) PILL_SHADOW.copy(alpha = alpha) else null
             },
         ),

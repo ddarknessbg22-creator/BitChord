@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -166,6 +167,7 @@ import com.music.bitchord.ui.AddonBlockedAlert
 import com.music.bitchord.data.settings.LibrarySort
 import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.ui.components.AccountProfileSelector
+import com.music.bitchord.ui.performance.AdaptiveGlassQuality
 import com.music.bitchord.ui.components.DacVolumeHud
 import com.music.bitchord.ui.components.DacVolumeKeys
 import com.music.bitchord.ui.components.LocalPlayingBarsMotion
@@ -443,10 +445,23 @@ class MainActivity : AppCompatActivity() {
             val liquidGlassEnabled by AppSettings.liquidGlass.collectAsStateWithLifecycle()
             val iosOverscrollFactory = rememberIosOverscrollFactory()
             val performanceRefreshRate by AppSettings.performanceRefreshRate.collectAsStateWithLifecycle()
+            val adaptiveGlassQuality by AppSettings.adaptiveGlassQuality.collectAsStateWithLifecycle()
             val composeView = LocalView.current
             LaunchedEffect(highPerformance, performanceRefreshRate, composeView) {
                 applyPerformanceMode(highPerformance, performanceRefreshRate, composeView)
             }
+            // The glass governor needs the cadence the panel can actually
+            // deliver. A 60 Hz display must not be told it is failing a 120 Hz
+            // budget; an explicit performance-mode choice wins over the panel.
+            val displayHz = remember(composeView) {
+                val displays = composeView.context
+                    .getSystemService(DisplayManager::class.java)?.displays
+                displays?.maxOfOrNull { it.refreshRate } ?: 60f
+            }
+            AdaptiveGlassQuality(
+                enabled = adaptiveGlassQuality && liquidGlassEnabled,
+                targetHz = if (highPerformance) performanceRefreshRate.toFloat() else displayHz,
+            )
             val darkTheme = when (theme) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.LIGHT -> false
