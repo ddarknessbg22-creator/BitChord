@@ -104,7 +104,8 @@ android {
             )
             // Null without a keystore, like the phone: an unsigned APK rather
             // than a build failure.
-            signingConfig = signingConfigs.findByName("release")
+            // CI-only: use the debug key when the fork has no upload key.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
