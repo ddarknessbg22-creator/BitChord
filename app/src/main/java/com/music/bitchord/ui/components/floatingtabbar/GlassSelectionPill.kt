@@ -153,6 +153,12 @@ internal class GlassPillMotion(
 
     private var running = false
 
+    // Scratch for the spring integrator. Returning a Pair per step allocated
+    // ~600 objects/sec at 120 Hz; these two fields hold the same values with
+    // no allocation at all.
+    private var springX = 0.0
+    private var springV = 0.0
+
     /** A tab was chosen: travel there, lifted. Re-choosing the current tab is a no-op. */
     fun animateTo(next: Int) {
         if (next == index) return
@@ -257,9 +263,9 @@ internal class GlassPillMotion(
         // 1) Travel.
         var travelSettled = true
         if (travelActive) {
-            val r = springStep(travelPos, travelVel, travelTarget, dt, TRAVEL_STIFFNESS, TRAVEL_DAMPING)
-            travelPos = r.first
-            travelVel = r.second
+            springStep(travelPos, travelVel, travelTarget, dt, TRAVEL_STIFFNESS, TRAVEL_DAMPING)
+            travelPos = springX
+            travelVel = springV
             travelSettled = abs(travelPos - travelTarget) < 0.003 && abs(travelVel) < 0.05
             if (travelSettled) {
                 travelPos = travelTarget
@@ -281,15 +287,12 @@ internal class GlassPillMotion(
             lifted = false
         }
         val liftTarget = if (lifted) 1.0 else 0.0
-        stepLift(liftXPos, liftXVel, liftTarget, dt, LIFT_STIFFNESS, LIFT_DAMPING_X).let {
-            liftXPos = it.first; liftXVel = it.second
-        }
-        stepLift(liftYPos, liftYVel, liftTarget, dt, LIFT_STIFFNESS, LIFT_DAMPING_Y).let {
-            liftYPos = it.first; liftYVel = it.second
-        }
-        stepLift(liftPos, liftVel, liftTarget, dt, MATERIAL_STIFFNESS, MATERIAL_DAMPING).let {
-            liftPos = it.first; liftVel = it.second
-        }
+        stepLift(liftXPos, liftXVel, liftTarget, dt, LIFT_STIFFNESS, LIFT_DAMPING_X)
+        liftXPos = springX; liftXVel = springV
+        stepLift(liftYPos, liftYVel, liftTarget, dt, LIFT_STIFFNESS, LIFT_DAMPING_Y)
+        liftYPos = springX; liftYVel = springV
+        stepLift(liftPos, liftVel, liftTarget, dt, MATERIAL_STIFFNESS, MATERIAL_DAMPING)
+        liftPos = springX; liftVel = springV
         val liftSettled = !lifted && liftXPos == 0.0 && liftYPos == 0.0 && liftPos == 0.0
 
         // 4) The deflation outlives the spring that carried the pill there.
@@ -376,39 +379,50 @@ internal class GlassPillMotion(
         const val FOLLOW_TAU = 0.05
         const val SIGN_TAU = 0.25
 
-        /** Semi-implicit Euler in 1/240 s substeps, so a long frame cannot blow it up. */
-        fun springStep(
-            x: Double,
-            vel: Double,
-            target: Double,
-            dt: Double,
-            stiffness: Double,
-            damping: Double,
-        ): Pair<Double, Double> {
-            var t = dt
-            var px = x
-            var pv = vel
-            while (t > 0) {
-                val step = if (t > 1 / 240.0) 1 / 240.0 else t
-                val accel = -stiffness * (px - target) - damping * pv
-                pv += accel * step
-                px += pv * step
-                t -= step
-            }
-            return px to pv
-        }
+    }
 
-        /** A spring step snapped to its target once it has nothing left to say. */
-        fun stepLift(
-            x: Double,
-            vel: Double,
-            target: Double,
-            dt: Double,
-            stiffness: Double,
-            damping: Double,
-        ): Pair<Double, Double> {
-            val r = springStep(x, vel, target, dt, stiffness, damping)
-            return if (abs(r.first - target) < 0.0008 && abs(r.second) < 0.01) target to 0.0 else r
+    /**
+     * Semi-implicit Euler into two scratch fields, not a Pair. At the
+     * performance tiers a 1/120 s substep is enough for an 8 ms frame, which
+     * halves the integration work without changing the motion you see.
+     */
+    private fun springStep(
+        x: Double,
+        vel: Double,
+        target: Double,
+        dt: Double,
+        stiffness: Double,
+        damping: Double,
+    ) {
+        val maxStep =
+            if (GlassQuality.tier.intValue >= GlassQuality.PERFORMANCE) 1 / 120.0 else 1 / 240.0
+        var t = dt
+        var px = x
+        var pv = vel
+        while (t > 0) {
+            val step = if (t > maxStep) maxStep else t
+            val accel = -stiffness * (px - target) - damping * pv
+            pv += accel * step
+            px += pv * step
+            t -= step
+        }
+        springX = px
+        springV = pv
+    }
+
+    /** A spring step snapped to its target once it has nothing left to say. */
+    private fun stepLift(
+        x: Double,
+        vel: Double,
+        target: Double,
+        dt: Double,
+        stiffness: Double,
+        damping: Double,
+    ) {
+        springStep(x, vel, target, dt, stiffness, damping)
+        if (abs(springX - target) < 0.0008 && abs(springV) < 0.01) {
+            springX = target
+            springV = 0.0
         }
     }
 }

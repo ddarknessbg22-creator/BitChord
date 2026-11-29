@@ -551,9 +551,9 @@ object AppSettings {
     val glassPerformance = MutableStateFlow(false)
 
     /**
-     * Adapts the glass blur/refraction resolution to the measured frame time so
-     * the surfaces can hold the display's refresh rate. On by default: the tier
-     * governor raises quality again whenever the frame budget allows it.
+     * Performance-first glass: the governor starts at the cheap refracting
+     * tier and never climbs back to stock quality while this is on. Off
+     * restores the original full-resolution lens, dispersion and shadow.
      */
     val adaptiveGlassQuality = MutableStateFlow(true)
 
